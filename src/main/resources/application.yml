@@ -1,0 +1,55 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: ai-middle-platform
+  datasource:
+    url: jdbc:h2:file:./data/aimiddle;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 5MB
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+
+app:
+  ai:
+    # auto | mock | deepseek | qwen
+    # auto：检测到 DEEPSEEK_API_KEY 时使用 deepseek，否则使用 mock（离线可跑）
+    provider: ${AI_PROVIDER:auto}
+    default-temperature: 0.7
+    default-max-tokens: 1024
+    connect-timeout-ms: 5000
+    read-timeout-ms: 60000
+    deepseek:
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+      api-key: ${DEEPSEEK_API_KEY:}
+      model: ${DEEPSEEK_MODEL:deepseek-flash}
+    qwen:
+      base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      api-key: ${DASHSCOPE_API_KEY:}
+      model: ${QWEN_MODEL:qwen-plus}
+    embedding:
+      # local | qwen
+      provider: ${EMBEDDING_PROVIDER:local}
+      local-dimensions: 512
+      qwen-model: ${QWEN_EMBEDDING_MODEL:text-embedding-v4}
+  rag:
+    chunk-size: 500
+    chunk-overlap: 80
+    default-top-k: 4
+    max-top-k: 10
+    ask-temperature: 0.2
+  security:
+    sensitive-word-file: classpath:sensitive-words.txt
+    summary-max-length: 500
