@@ -53,3 +53,10 @@ app:
   security:
     sensitive-word-file: classpath:sensitive-words.txt
     summary-max-length: 500
+
+logging:
+  level:
+    root: INFO
+    # 演示环境把本项目的日志级别设为 DEBUG：控制台可看到每次请求的 [REQ ]/[RESP] 访问日志，
+    # 以及 AI 底座请求参数/耗时摘要（不打印消息正文）。生产环境建议改回 INFO。
+    com.example.aimiddle: DEBUG

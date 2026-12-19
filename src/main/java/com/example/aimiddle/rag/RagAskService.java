@@ -14,6 +14,8 @@ import com.example.aimiddle.log.CallLogCommand;
 import com.example.aimiddle.log.CallLogService;
 import com.example.aimiddle.security.OutputSanitizer;
 import com.example.aimiddle.security.SensitiveWordFilter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -22,6 +24,7 @@ import java.util.Locale;
 @Service
 public class RagAskService {
 
+    private static final Logger log = LoggerFactory.getLogger(RagAskService.class);
     private static final String SCENE = "RAG_ASK";
     private static final String METHOD = "POST";
     private static final String PATH = "/api/v1/rag/ask";
@@ -67,6 +70,7 @@ public class RagAskService {
                     agentGateway.provider(), agentGateway.model(), elapsedMs(started),
                     ErrorCode.SENSITIVE_CONTENT.getHttpStatus().value(), ErrorCode.SENSITIVE_CONTENT.getCode(),
                     question, "RAG 问题命中敏感词，已在调用底座前拦截"));
+            log.warn("[RAG_ASK] 输入命中敏感词，已在调用底座前拦截 traceId={}", TraceContext.getOrCreate());
             throw new ApiException(ErrorCode.SENSITIVE_CONTENT);
         }
 
@@ -81,6 +85,7 @@ public class RagAskService {
                 callLogService.record(CallLogCommand.success(SCENE, METHOD, PATH,
                         agentGateway.provider(), agentGateway.model(), latencyMs, TokenUsage.zero(),
                         question, EMPTY_KB_ANSWER));
+                log.info("[RAG_ASK] 知识库为空，未调用底座 traceId={}", TraceContext.getOrCreate());
                 return new RagAskResponse(EMPTY_KB_ANSWER, agentGateway.provider(), agentGateway.model(),
                         TokenUsage.zero(), latencyMs, citations);
             }
@@ -97,15 +102,24 @@ public class RagAskService {
 
             callLogService.record(CallLogCommand.success(SCENE, METHOD, PATH,
                     rawReply.provider(), rawReply.model(), latencyMs, usage, question, answer));
+            log.info("[RAG_ASK] 回答成功 traceId={} provider={} model={} citations={} totalTokens={} 耗时={}ms",
+                    TraceContext.getOrCreate(), rawReply.provider(), rawReply.model(),
+                    citations.size(), usage.totalTokens(), latencyMs);
             return new RagAskResponse(answer, rawReply.provider(), rawReply.model(), usage, latencyMs, citations);
         } catch (AiUpstreamException ex) {
             recordFailure(started, question, ex.getErrorCode(), ex.getDetail());
+            log.warn("[RAG_ASK] 回答失败 traceId={} code={} message={}",
+                    TraceContext.getOrCreate(), ex.getErrorCode().getCode(), ex.getMessage());
             throw ex;
         } catch (ApiException ex) {
             recordFailure(started, question, ex.getErrorCode(), ex.getMessage());
+            log.warn("[RAG_ASK] 回答失败 traceId={} code={} message={}",
+                    TraceContext.getOrCreate(), ex.getErrorCode().getCode(), ex.getMessage());
             throw ex;
         } catch (RuntimeException ex) {
             recordFailure(started, question, ErrorCode.INTERNAL_ERROR, ex.getMessage());
+            log.warn("[RAG_ASK] 回答异常 traceId={} code={} message={}", TraceContext.getOrCreate(),
+                    ErrorCode.INTERNAL_ERROR.getCode(), outputSanitizer.sanitizeAndTruncate(ex.getMessage(), 300));
             throw ex;
         }
     }

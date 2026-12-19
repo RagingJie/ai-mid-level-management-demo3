@@ -99,6 +99,10 @@ public class OpenAiCompatibleAgentAdapter implements AgentGateway {
         payload.put("max_tokens", request.maxTokens() != null
                 ? request.maxTokens() : aiProperties.getDefaultMaxTokens());
 
+        log.debug("AI 底座请求 provider={} model={} messages={} temperature={} maxTokens={}",
+                providerName, model, request.messages().size(),
+                payload.get("temperature"), payload.get("max_tokens"));
+
         String raw;
         try {
             raw = restClient.post()
@@ -119,7 +123,10 @@ public class OpenAiCompatibleAgentAdapter implements AgentGateway {
         }
 
         long latencyMs = (System.nanoTime() - started) / 1_000_000;
-        return parseReply(raw, latencyMs);
+        AgentReply reply = parseReply(raw, latencyMs);
+        log.debug("AI 底座响应成功 provider={} model={} finishReason={} totalTokens={} latencyMs={}",
+                providerName, reply.model(), reply.finishReason(), reply.usage().totalTokens(), reply.latencyMs());
+        return reply;
     }
 
     private AgentReply parseReply(String raw, long latencyMs) {

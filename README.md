@@ -54,7 +54,7 @@ $env:JAVA_HOME = 'D:\programming-software\jdk\jdk17.0.21.1'   # 改成你的 JDK
 $env:Path = "$env:JAVA_HOME\bin;$env:MAVEN_HOME\bin;$env:Path"
 
 java -version                # 需要 17
-mvn -q test                  # 38 个自动化测试
+mvn -q test                  # 39 个自动化测试
 mvn -q -DskipTests package   # 生成 target\ai-middle-platform-1.0.0.jar
 New-Item -ItemType Directory -Force data | Out-Null
 
@@ -98,7 +98,7 @@ $env:AI_PROVIDER = 'qwen'     # 需要 DASHSCOPE_API_KEY，默认模型 qwen-plu
 
 ```text
 src/main/java/com/example/aimiddle
-├── common/     统一响应 ApiResponse、错误码、TraceIdFilter、全局异常处理、健康检查
+├── common/     统一响应 ApiResponse、错误码、TraceIdFilter、RequestLogFilter、全局异常处理、健康检查
 ├── config/     AiProperties、RagProperties、SecurityProperties
 ├── gateway/    AgentGateway、Mock / DeepSeek / Qwen 适配器、OpenAI 兼容客户端
 ├── chat/       统一对话接口 AgentChatService / ChatController
@@ -110,7 +110,7 @@ src/main/resources
 ├── application.yml
 ├── schema.sql
 └── sensitive-words.txt
-src/test/java  ...             38 个自动化测试（单元 + 集成 + 本地 HTTP 桩）
+src/test/java  ...             39 个自动化测试（单元 + 集成 + 本地 HTTP 桩）
 examples/rag-sample.md         示例知识库文档
 ```
 
@@ -123,9 +123,37 @@ examples/rag-sample.md         示例知识库文档
 - **安全**：`SensitiveWordFilter` 加载 `sensitive-words.txt`（25 个示例词，可在配置中替换为外部文件）；`DataMasker` 做手机号/18 位身份证/邮箱/银行卡以及姓名、学号脱敏；`OutputSanitizer` 先脱敏 PII 再替换敏感词。所有返回给调用方的模型正文、检索内容、引用、学生标签与日志摘要都经过它。
 - **调用日志**：只记录会触发或可能触发底座的三类业务入口：`CHAT`、`RAG_ASK`、`STUDENT_PROFILE`（健康检查、上传/列表/删除/检索、日志查询本身不写日志）。日志的请求/响应摘要与错误信息统一脱敏并截断到 500 字符，不记录 API Key。`BLOCKED` 表示输入命中敏感词且未调用底座；`FAILED` 表示底座或处理失败。
 
-## 验证记录（2026-12-19）
+## 控制台日志
 
-- `mvn test`：**38 个测试全部通过**，0 失败、0 错误。覆盖：切片 5、本地向量化 4、脱敏/敏感词 5、OpenAI 兼容适配器 6、网关选择 4、Qwen Embedding 适配器桩 3、主流程集成 9、网关输出脱敏/失败日志集成 2。
+从 2026-12-20 起，**每次 HTTP 请求都会在控制台打印日志**，默认配置即可见，不需要额外开启：
+
+- **访问日志**（`RequestLogFilter`，INFO）：请求开始时一条 `[REQ ]`，请求结束时一条 `[RESP]`，包含 HTTP 方法、脱敏后的路径、HTTP 状态码、整体耗时和 `traceId`。即使是 400/404/422/500 等失败请求、健康检查、文档列表、日志查询也都有。
+- **业务摘要**：`[CHAT]`、`[RAG_ASK]`、`[RAG_DOC]`、`[RAG_SEARCH]`、`[STUDENT_PROFILE]` 各输出一行，包含 provider / model / token / 耗时 / 引用数 / 脱敏后的学号等关键信息；不打印用户原文、模型正文或 API Key。
+- **AI 底座调试摘要**：默认 `logging.level.com.example.aimiddle: DEBUG`，还会看到 `AI 底座请求 provider=... model=... messages=... temperature=... maxTokens=...` 与 `AI 底座响应成功 ... totalTokens=... latencyMs=...`，不包含消息正文。
+- 同一个请求的各条日志都带同一个 `traceId`，可与响应头 `X-Trace-Id`、响应体 `traceId`、`GET /api/v1/logs` 的调用日志对应起来。
+
+一次成功对话在控制台中的示例（Mock 模式，省略了时间/线程前缀）：
+
+```text
+INFO ... RequestLogFilter  : [REQ ] 收到请求 POST /api/v1/agent/chat traceId=4e08943b9151429bae3c2f2544d19155
+INFO ... AgentChatService  : [CHAT] 对话成功 traceId=4e08943b9151429bae3c2f2544d19155 provider=mock model=mock-model totalTokens=0 底座耗时=0ms
+INFO ... RequestLogFilter  : [RESP] 请求完成 POST /api/v1/agent/chat -> HTTP 200，耗时 4 ms traceId=4e08943b9151429bae3c2f2544d19155
+```
+
+学生画像的访问日志中，路径里的学号同样会被脱敏：
+
+```text
+INFO ... RequestLogFilter         : [REQ ] 收到请求 GET /api/v1/students/S2****01/profile traceId=d68e...
+INFO ... StudentProfileService    : [STUDENT_PROFILE] 查询成功 traceId=d68e... studentId=S2****01 name=张** grade=初二 className=3班 tags=[学习积极, 数学基础薄弱, 作业按时率高]
+INFO ... RequestLogFilter         : [RESP] 请求完成 GET /api/v1/students/S2****01/profile -> HTTP 200，耗时 21 ms traceId=d68e...
+```
+
+如果控制台没有看到这些日志：确认看的是**正在运行实例的 Console/控制台**页并滚动到最底部，然后在 IDE 中重启应用后再发一次请求。日志级别可在 `application.yml` 的 `logging.level.com.example.aimiddle` 调整（默认 `DEBUG`，改为 `INFO` 会隐藏底座的请求/响应调试摘要，但访问日志与业务摘要仍然保留）。
+
+## 验证记录（2026-12-19 ~ 2026-12-20）
+
+- `mvn test`：**39 个测试全部通过**，0 失败、0 错误。覆盖：切片 5、本地向量化 4、脱敏/敏感词 5、OpenAI 兼容适配器 6、网关选择 4、Qwen Embedding 适配器桩 3、控制台请求日志 1、主流程集成 9、网关输出脱敏/失败日志集成 2。
+- 2026-12-20：已用打包后的 jar 真实启动验证控制台日志——`[REQ ]` / `[RESP]`、业务摘要均按上面格式输出，学号/敏感词已脱敏。
 - DeepSeek 真实底座（`deepseek-flash`）已实测：
   - `POST /api/v1/agent/chat` 返回 `provider=deepseek`、`model=deepseek-flash` 与真实 token 用量；
   - 上传 [examples/rag-sample.md](examples/rag-sample.md) 后检索并提问，模型正确回答“学生最多借 3 本、借期 14 天、可续借 1 次 7 天”，响应含 `citations`；

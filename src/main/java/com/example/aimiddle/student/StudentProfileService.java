@@ -9,6 +9,8 @@ import com.example.aimiddle.security.DataMasker;
 import com.example.aimiddle.security.OutputSanitizer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.Optional;
 @Service
 public class StudentProfileService {
 
+    private static final Logger log = LoggerFactory.getLogger(StudentProfileService.class);
     private static final String SCENE = "STUDENT_PROFILE";
     private static final String METHOD = "GET";
     private static final String PATH = "/api/v1/students/{studentId}/profile";
@@ -52,6 +55,8 @@ public class StudentProfileService {
                     elapsedMs(started), ErrorCode.STUDENT_NOT_FOUND.getHttpStatus().value(),
                     ErrorCode.STUDENT_NOT_FOUND.getCode(), toJson(Map.of("studentId", maskedInputId)),
                     "未找到对应学生"));
+            log.warn("[STUDENT_PROFILE] 学生不存在 traceId={} studentId={}",
+                    TraceContext.getOrCreate(), maskedInputId);
             throw new ApiException(ErrorCode.STUDENT_NOT_FOUND);
         }
 
@@ -66,6 +71,9 @@ public class StudentProfileService {
 
         callLogService.record(CallLogCommand.success(SCENE, METHOD, PATH, null, null,
                 elapsedMs(started), null, toJson(Map.of("studentId", profile.studentId())), toJson(profile)));
+        log.info("[STUDENT_PROFILE] 查询成功 traceId={} studentId={} name={} grade={} className={} tags={}",
+                TraceContext.getOrCreate(), profile.studentId(), profile.name(),
+                profile.grade(), profile.className(), profile.tags());
         return profile;
     }
 

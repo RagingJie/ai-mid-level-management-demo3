@@ -13,6 +13,8 @@ import com.example.aimiddle.log.CallLogCommand;
 import com.example.aimiddle.log.CallLogService;
 import com.example.aimiddle.security.OutputSanitizer;
 import com.example.aimiddle.security.SensitiveWordFilter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -20,6 +22,7 @@ import java.util.List;
 @Service
 public class AgentChatService {
 
+    private static final Logger log = LoggerFactory.getLogger(AgentChatService.class);
     private static final String SCENE = "CHAT";
     private static final String METHOD = "POST";
     private static final String PATH = "/api/v1/agent/chat";
@@ -58,6 +61,7 @@ public class AgentChatService {
                     agentGateway.provider(), agentGateway.model(), elapsedMs(started),
                     ErrorCode.SENSITIVE_CONTENT.getHttpStatus().value(), ErrorCode.SENSITIVE_CONTENT.getCode(),
                     requestSummary, "输入命中敏感词，已在调用底座前拦截"));
+            log.warn("[CHAT] 输入命中敏感词，已在调用底座前拦截 traceId={}", TraceContext.getOrCreate());
             throw new ApiException(ErrorCode.SENSITIVE_CONTENT);
         }
 
@@ -71,12 +75,19 @@ public class AgentChatService {
             callLogService.record(CallLogCommand.success(SCENE, METHOD, PATH,
                     safeReply.provider(), safeReply.model(), elapsedMs(started), usage,
                     requestSummary, safeContent));
+            log.info("[CHAT] 对话成功 traceId={} provider={} model={} totalTokens={} 底座耗时={}ms",
+                    TraceContext.getOrCreate(), safeReply.provider(), safeReply.model(),
+                    usage.totalTokens(), safeReply.latencyMs());
             return safeReply;
         } catch (AiUpstreamException ex) {
             recordFailure(started, requestSummary, ex.getErrorCode(), ex.getDetail());
+            log.warn("[CHAT] 对话失败 traceId={} code={} message={}",
+                    TraceContext.getOrCreate(), ex.getErrorCode().getCode(), ex.getMessage());
             throw ex;
         } catch (RuntimeException ex) {
             recordFailure(started, requestSummary, ErrorCode.INTERNAL_ERROR, ex.getMessage());
+            log.warn("[CHAT] 对话异常 traceId={} code={} message={}", TraceContext.getOrCreate(),
+                    ErrorCode.INTERNAL_ERROR.getCode(), outputSanitizer.sanitizeAndTruncate(ex.getMessage(), 300));
             throw ex;
         }
     }

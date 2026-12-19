@@ -2,8 +2,11 @@ package com.example.aimiddle.rag;
 
 import com.example.aimiddle.common.ApiException;
 import com.example.aimiddle.common.ErrorCode;
+import com.example.aimiddle.common.TraceContext;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -22,6 +25,7 @@ import java.util.UUID;
 @Service
 public class RagDocumentService {
 
+    private static final Logger log = LoggerFactory.getLogger(RagDocumentService.class);
     private static final long MAX_FILE_BYTES = 2L * 1024 * 1024;
 
     private final RagRepository ragRepository;
@@ -90,12 +94,15 @@ public class RagDocumentService {
                 UUID.randomUUID().toString(), filename, bytes.length, chunks.size(), LocalDateTime.now());
         ragRepository.insertDocument(document);
         ragRepository.insertChunks(document.documentId(), chunks, embeddingJsonList);
+        log.info("[RAG_DOC] 上传成功 traceId={} documentId={} filename={} sizeBytes={} chunks={}",
+                TraceContext.getOrCreate(), document.documentId(), document.filename(), bytes.length, chunks.size());
         return document;
     }
 
     @Transactional(readOnly = true)
     public DocumentListResponse list() {
         List<DocumentInfo> documents = ragRepository.listDocuments();
+        log.debug("[RAG_DOC] 查询文档列表 traceId={} total={}", TraceContext.getOrCreate(), documents.size());
         return new DocumentListResponse(documents.size(), documents);
     }
 
@@ -104,6 +111,7 @@ public class RagDocumentService {
         if (documentId == null || documentId.isBlank() || !ragRepository.deleteDocument(documentId)) {
             throw new ApiException(ErrorCode.DOCUMENT_NOT_FOUND);
         }
+        log.info("[RAG_DOC] 删除成功 traceId={} documentId={}", TraceContext.getOrCreate(), documentId);
         return new DocumentDeleteResponse(documentId, true);
     }
 

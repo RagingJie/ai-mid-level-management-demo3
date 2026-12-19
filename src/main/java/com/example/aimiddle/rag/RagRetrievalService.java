@@ -2,9 +2,12 @@ package com.example.aimiddle.rag;
 
 import com.example.aimiddle.common.ApiException;
 import com.example.aimiddle.common.ErrorCode;
+import com.example.aimiddle.common.TraceContext;
 import com.example.aimiddle.config.RagProperties;
 import com.example.aimiddle.security.OutputSanitizer;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -13,6 +16,7 @@ import java.util.List;
 @Service
 public class RagRetrievalService {
 
+    private static final Logger log = LoggerFactory.getLogger(RagRetrievalService.class);
     private final RagRepository ragRepository;
     private final EmbeddingProvider embeddingProvider;
     private final ObjectMapper objectMapper;
@@ -36,6 +40,9 @@ public class RagRetrievalService {
         }
         int topK = resolveTopK(request.topK());
         List<RagSearchResult> results = retrieve(query, topK).stream().map(this::toSearchResult).toList();
+        log.info("[RAG_SEARCH] 检索完成 traceId={} queryLength={} topK={} returned={} bestScore={}",
+                TraceContext.getOrCreate(), query.length(), topK, results.size(),
+                results.isEmpty() ? "-" : results.get(0).score());
         return new RagSearchResponse(query, topK, results);
     }
 
