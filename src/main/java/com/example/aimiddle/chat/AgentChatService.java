@@ -42,22 +42,38 @@ import java.util.List;
 @Service
 public class AgentChatService {
 
-    /** 本类日志记录器：只输出状态、错误码等摘要信息，不打印用户消息原文或模型回答正文。 */
+    /**
+     * 本类日志记录器：只输出状态、错误码等摘要信息，不打印用户消息原文或模型回答正文。
+     */
     private static final Logger log = LoggerFactory.getLogger(AgentChatService.class);
-    /** 调用日志中的场景标识：对话接口固定为 CHAT（调用日志共有 CHAT、RAG_ASK、STUDENT_PROFILE 三种场景）。 */
+    /**
+     * 调用日志中的场景标识：对话接口固定为 CHAT（调用日志共有 CHAT、RAG_ASK、STUDENT_PROFILE 三种场景）。
+     */
     private static final String SCENE = "CHAT";
-    /** 调用日志中记录的 HTTP 方法：对话接口固定为 POST。 */
+    /**
+     * 调用日志中记录的 HTTP 方法：对话接口固定为 POST。
+     */
     private static final String METHOD = "POST";
-    /** 调用日志中记录的入口路径：对话接口固定为 /api/v1/agent/chat。 */
+    /**
+     * 调用日志中记录的入口路径：对话接口固定为 /api/v1/agent/chat。
+     */
     private static final String PATH = "/api/v1/agent/chat";
 
-    /** 统一 AI 底座网关：屏蔽 mock、DeepSeek、Qwen 等具体适配器差异，业务层只依赖此接口。 */
+    /**
+     * 统一 AI 底座网关：屏蔽 mock、DeepSeek、Qwen 等具体适配器差异，业务层只依赖此接口。
+     */
     private final AgentGateway agentGateway;
-    /** 输入敏感词过滤器：在调用底座前检查全部消息内容，命中即拦截。 */
+    /**
+     * 输入敏感词过滤器：在调用底座前检查全部消息内容，命中即拦截。
+     */
     private final SensitiveWordFilter sensitiveWordFilter;
-    /** 统一出口净化器：先做 PII 脱敏，再替换敏感词；用于净化模型回答以及异常日志摘要。 */
+    /**
+     * 统一出口净化器：先做 PII 脱敏，再替换敏感词；用于净化模型回答以及异常日志摘要。
+     */
     private final OutputSanitizer outputSanitizer;
-    /** 调用日志服务：负责把调用日志写入数据库，写入前统一脱敏并截断摘要；写入失败不影响主业务。 */
+    /**
+     * 调用日志服务：负责把调用日志写入数据库，写入前统一脱敏并截断摘要；写入失败不影响主业务。
+     */
     private final CallLogService callLogService;
 
     /**
@@ -81,10 +97,10 @@ public class AgentChatService {
      *
      * @param request 对话请求体，包含按顺序排列的消息列表以及可选的 temperature、maxTokens
      * @return 净化后的回复：content 已做 PII 脱敏与敏感词替换；latencyMs 为底座调用耗时
-     * @throws ApiException         messages 为空或最后一条消息的角色不是 user（VALIDATION_ERROR），
-     *                              或者输入命中敏感词（SENSITIVE_CONTENT，HTTP 422），且不会调用底座
-     * @throws AiUpstreamException  底座调用失败（鉴权、限流、超时、上游错误等），记录 FAILED 日志后原样抛出
-     * @throws RuntimeException     其它运行时异常，记录 FAILED（INTERNAL_ERROR）日志后原样抛出
+     * @throws ApiException        messages 为空或最后一条消息的角色不是 user（VALIDATION_ERROR），
+     *                             或者输入命中敏感词（SENSITIVE_CONTENT，HTTP 422），且不会调用底座
+     * @throws AiUpstreamException 底座调用失败（鉴权、限流、超时、上游错误等），记录 FAILED 日志后原样抛出
+     * @throws RuntimeException    其它运行时异常，记录 FAILED（INTERNAL_ERROR）日志后原样抛出
      */
     public AgentReply chat(ChatRequest request) {
         // 方法开始时记录纳秒时间戳，用于计算本次请求在日志中的整体耗时（毫秒）
