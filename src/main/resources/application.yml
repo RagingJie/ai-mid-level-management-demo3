@@ -5,7 +5,11 @@ spring:
   application:
     name: ai-middle-platform
   datasource:
-    url: jdbc:h2:file:./data/aimiddle;DB_CLOSE_ON_EXIT=FALSE
+    # AUTO_SERVER=TRUE：H2 自动混合模式。服务用嵌入式方式打开文件库时会自动开一个本地 TCP 入口，
+    # 允许 DBeaver、IDEA Database 等第三方工具同时连接同一个文件库查看数据（第三方工具须使用同样的 URL）。
+    # 注意：H2 2.2.224 不支持 AUTO_SERVER=TRUE 与 DB_CLOSE_ON_EXIT=FALSE 同时使用，所以这里去掉了后者；
+    # 文件库本身仍然是持久化的 ./data/aimiddle.mv.db，重启数据不会丢。
+    url: jdbc:h2:file:./data/aimiddle;AUTO_SERVER=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password: ""

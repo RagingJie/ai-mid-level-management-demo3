@@ -36,7 +36,8 @@ HTTP 调用方
                     └─ QwenAgentAdapter ──────► DashScope 兼容模式 /chat/completions
 
 出口统一经过 OutputSanitizer（脱敏 + 敏感词替换）；日志写入 H2 的 call_log；
-文档切片、向量与日志存在 H2 文件数据库（./data/aimiddle.mv.db）。
+文档切片、向量与日志存在 H2 文件数据库（./data/aimiddle.mv.db），默认开启 `AUTO_SERVER=TRUE`：
+服务运行时可以用 DBeaver / IDEA Database 等第三方工具同时连接查看数据（连接方法见 [部署说明.md](部署说明.md) 第 4.1 节）。
 ```
 
 ## 技术栈与环境
